@@ -137,7 +137,9 @@ export function apply(ctx, config = {}) {
     if (hookedAgents.has(agent)) return
     hookedAgents.add(agent)
 
-    agent.ctx.on('agent/pre-step', async (payload, next) => {
+    // ponytail: 监听经插件 fiber 的 effect 托管（非裸挂 agent.ctx）——插件重入时
+    // 旧 fiber 注销自动摘掉旧监听；裸挂归属 agent 生命周期会叠加成两份（2026-12-14 修）。
+    ctx.effect(() => agent.ctx.on('agent/pre-step', async (payload, next) => {
       // 第一阶段：执行下游链节。若下游抛错，不重放、向上传播
       // （重放会让下游副作用执行两次——继承上游的隐患，2026-08-26 第二轮审计修）。
       let decision
@@ -173,7 +175,7 @@ export function apply(ctx, config = {}) {
         ctx.logger.debug('[dsh-prompt-injector] injection failed: ' + String((error && error.message) || error))
         return decision
       }
-    })
+    }), 'pi:pre-step:' + agent.id)
     ctx.logger.debug('[dsh-prompt-injector] hooks installed for agent ' + agent.id)
   }
 

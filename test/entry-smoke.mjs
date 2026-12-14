@@ -164,3 +164,46 @@ test('postCompaction 端到端：代际推进→注入一次→同代不重复�
   compact()
   assert.deepEqual(summaries(await run('dispose 后')), ['提醒A', '压缩后'], 'dispose 后重新计数并注入')
 })
+
+test('插件重入不叠加 pre-step 监听（旧 fiber 注销摘掉旧监听）', async () => {
+  const mod = await import('../src/index.js')
+  // 每个 agent 一份 handler 集合；agent.ctx.on 返回的 disposer 从集合摘除自己
+  const handlers = new Set()
+  const agent = { id: 'session-reentry', ctx: { on: (evt, fn) => { handlers.add(fn); return () => handlers.delete(fn) } } }
+  // fiber 作用域 ctx 桩：effect 收集 setup 返回的 disposer，_dispose 模拟宿主卸载插件 fiber
+  const makeFiberCtx = () => {
+    const disposers = []
+    const listeners = new Map()
+    const ctx = {
+      logger: { debug: () => {}, info: () => {}, warn: () => {} },
+      fiber: { id: 'fiber' },
+      effect: (fn) => { const d = fn(); if (typeof d === 'function') disposers.push(d); return () => {} },
+      on: (evt, fn) => { listeners.set(evt, fn); return () => {} },
+      get: () => undefined,
+      inject: (services, cb) => { cb({ settings: makeSettingsStub({}), effect: ctx.effect, on: ctx.on, fiber: ctx.fiber }); return () => {} },
+      _dispose: () => { for (const d of disposers.splice(0)) d() },
+      _listeners: listeners
+    }
+    return ctx
+  }
+  const cfg = () => ({ enabled: true, skipTrivial: true, prompts: [{ id: 'a', title: '提醒A', text: '正文A', enabled: true }] })
+
+  const ctx1 = makeFiberCtx()
+  mod.apply(ctx1, cfg())
+  ctx1._listeners.get('agent/created')({ agent })
+  assert.equal(handlers.size, 1, '首次挂载一份监听')
+
+  ctx1._dispose() // 模拟插件 fiber 被宿主卸载/重启
+  assert.equal(handlers.size, 0, '旧 fiber 注销应摘掉旧监听（裸挂 agent.ctx 则摘不掉）')
+
+  const ctx2 = makeFiberCtx()
+  mod.apply(ctx2, cfg())
+  ctx2._listeners.get('agent/created')({ agent })
+  assert.equal(handlers.size, 1, '重入后仍只有一份监听')
+
+  // 按 waterfall 语义串起现存 handler 跑一轮：只应注入一份提醒
+  let next = async () => ({ kind: 'enter', messages: [{ id: 'm0' }] })
+  for (const h of [...handlers].reverse()) { const inner = next; next = () => h(userTurn('帮我改代码'), inner) }
+  const out = await next()
+  assert.equal(out.messages.length, 2, '一轮只注入一份通知')
+})
