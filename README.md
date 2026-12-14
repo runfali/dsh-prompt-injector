@@ -110,14 +110,14 @@ redlines, reply style…), add a prompt in the settings page.
   `^22.19.0 || >=24.0.0`. The machine-readable range (both `dsh.engines.dsh`
   and the `peerDependencies` entries for `@deepseek-ai/dsh` /
   `@deepseek-ai/dsh-settings`) is
-  `">=0.1.2-alpha.3 <0.1.8 || >=0.1.5-alpha.1 <0.1.6 || >=0.1.7-alpha.0 <0.1.8 || >=0.2.0-alpha.0 <0.3.0 || >=0.2.1-alpha.0 <0.3.0 || >=0.2.2-alpha.0 <0.3.0"` —
+  `">=0.1.2-alpha.3 <0.1.8 || >=0.1.5-alpha.1 <0.1.6 || >=0.1.7-alpha.0 <0.1.8 || >=0.2.0-alpha.0 <0.3.0 || >=0.2.1-alpha.0 <0.3.0 || >=0.2.2-alpha.0 <0.3.0 || >=0.3.0-alpha.0 <0.4.0"` —
   the disjunctions exist because npm semver only lets a **prerelease** be
   satisfied by a range that carries a prerelease with the same
   `[major,minor,patch]` tuple, so `0.1.5-rc.*`, `0.1.7-rc.*`, `0.2.0-rc.*`,
-  `0.2.1-rc.*` and `0.2.2-rc.*` each need their own clause. Since dsh 0.1.7 the
+  `0.2.1-rc.*`, `0.2.2-rc.*` and `0.3.0-rc.*` each need their own clause. Since dsh 0.1.7 the
   `peerDependencies` range is **enforced** at install time (plugin-manager
   preflight) and at startup (profile compatibility preflight). Verified on dsh
-  **0.2.2-rc.1** (and earlier on 0.2.1-rc.2 / 0.2.0-rc.1 / 0.1.7-rc.1 /
+  **0.3.0-rc.1** (and earlier on 0.2.2-rc.1 / 0.2.1-rc.2 / 0.2.0-rc.1 / 0.1.7-rc.1 /
   0.1.5-rc.1 / 0.1.2-alpha.4) — a disposable-profile install/start/uninstall transcript is in
   [docs/EVIDENCE.md](docs/EVIDENCE.md), and the real-machine injection run is
   recorded in [docs/AUDIT.md](docs/AUDIT.md).
@@ -125,27 +125,29 @@ redlines, reply style…), add a prompt in the settings page.
   > **Two semver modes.** The host gate evaluates with
   > `{ includePrerelease: true }`, which **bypasses** npm's prerelease-visibility
   > rule, so a prerelease *of the upper bound* also passes: `<0.1.8` admits
-  > `0.1.8-rc.1` and `<0.3.0` admits `0.3.0-alpha.0`. Strict semver (pnpm install)
+  > `0.1.8-rc.1` and `<0.4.0` admits `0.4.0-rc.1`. Strict semver (pnpm install)
   > rejects those. The upper bound therefore blocks the **release** version, not
-  > its prereleases; use `<0.3.0-0` if you need to exclude `0.3.0-*` too.
+  > its prereleases; use `<0.4.0-0` if you need to exclude `0.4.0-*` too.
 
-  > **The 0.2.1 / 0.2.2 clauses fix install, not loading.** On dsh 0.2.1 and
-  > 0.2.2 the host gate *already* admitted this plugin under the previous range
-  > (`>=0.2.0-alpha.0 <0.3.0` passes `0.2.1-rc.2` and `0.2.2-rc.1` because the
+  > **The 0.2.1 / 0.2.2 / 0.3.0 clauses fix install, not loading.** On dsh 0.2.1,
+  > 0.2.2 and 0.3.0 the host gate *already* admitted this plugin under the previous range
+  > (`>=0.2.2-alpha.0 <0.3.0` passes `0.3.0-rc.1` because the
   > upper bound's own prerelease is exempted). What failed was **strict mode** at
   > `pnpm install`. Do not read those clauses as "the plugin would not load" —
   > that was the 0.2.0 situation, where the range had no `0.2.x` clause at all.
   > Also note the gate has preferred a **top-level** `engines.dsh` since 0.2.1
-  > (`dsh-app-boot/lib/index.js:1097-1116`: when present it decides alone and
+  > (`dsh-app-boot/lib/index.js:7991-7995` in 0.3.0-rc.1: when present it decides alone and
   > `peerDependencies` are ignored). This package puts its range in the nested
   > `dsh.engines.dsh`, so peers still decide — keep the two byte-identical
   > (guarded by `test/entry.test.mjs`, which also runs the host's real
   > `evaluatePluginCompatibility` with a true negative).
 - Runtime dependencies: **none**. The plugin declares four peers only
   (`@deepseek-ai/dsh`, `@deepseek-ai/dsh-settings`, `@deepseek-ai/schemastery`
-  `~3.18.4 || ~3.19.0`, `react`) — all provided by the dsh host install itself.
-  The schemastery clause covers both the 3.18 line and the 3.19 line that dsh
-  0.2.2 ships (the host bundles 3.19.0).
+  `~3.18.4 || ~3.19.0 || ~3.20.0`, `react` `^19.3.1`) — all provided by the dsh host install itself.
+  The schemastery clauses cover the 3.18 line, the 3.19 line that dsh 0.2.2
+  ships (the host bundles 3.19.0) and the 3.20 line that dsh 0.3.0 ships (the
+  host bundles 3.20.0). The `react` peer `^19.3.1` matches the host 0.3 client
+  runtime (React 19.3; 0.2.x shipped React 18).
 - Security & failure bounds: no network access, no child processes, no
   filesystem writes; every injection is wrapped, so a plugin fault can never
   break a conversation turn. Injected text is never executed.

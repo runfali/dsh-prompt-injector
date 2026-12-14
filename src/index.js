@@ -18,7 +18,7 @@
  * - dsh-settings 的 installSection()/settingsNamespace() 通道已移除。0.1.7 的
  *   settings.describe() 直接枚举「active 且带 volatile 字段的 Config」的入口，
  *   ns = cordis 行 id（本插件即 'prompt-injector'）——Config 声明即命名空间。
- * - 可热编辑的字段必须 .volatile()：volatile-only 变更经 _commitVolatile 原地
+ * - 可热编辑的字段必须 .volatile()：volatile-only 变更经宿主 configEditor.edit 原地
  *   写入运行中 fiber 的引用（不重启），apply 收到的对应字段是 {get()} 引用。
  * - spec() 统一经 readField() 解引用：volatile 引用 .get()，普通值原样透传，
  *   两种宿主形状都兼容。
@@ -59,7 +59,7 @@ const PromptSchema = z.object({
 // 0.1.7 起：Config 必须从模块导出（cordis runtime.Config）——dsh-settings 的
 // describe() 按「entry 有 volatileForm(schema)」枚举命名空间，未导出 = 宿主看不到
 // 本命名空间 = client 半 whileServed 永不注册（插件页无配置入口）。
-// volatile 字段才能在插件页设置卡热编辑（_commitVolatile 原地提交，不重启 fiber）；
+// volatile 字段才能在插件页设置卡热编辑（configEditor.edit 原地提交到活引用，不重启 fiber）；
 // 非 volatile 字段的变更会走整条 fiber 重启链。
 export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
@@ -74,7 +74,7 @@ export const inject = ['agents']
 export function apply(ctx, config = {}) {
   // 0.1.7 起：不再有 installSection。Config 声明即设置命名空间（ns = 行 id
   // 'prompt-injector'），volatile 字段的活引用由宿主经 configEditor.edit →
-  // _commitVolatile 原地更新，插件侧每轮 .get() 现读即可，无需订阅。
+  // 原地更新，插件侧每轮 .get() 现读即可，无需订阅。
   // 注册 {auto:false} 展示策略：关闭宿主按 schema 自动生成的默认页，
   // 设置卡由 client 半注册进插件页 plugins.item 槽位（与官方插件一致）。
   ctx.inject(['settings'], (sctx) => {
