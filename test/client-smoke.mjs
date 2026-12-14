@@ -78,7 +78,7 @@ new Function('code', 'return eval(code)')(
 )
 
 console.log('== bundle 加载 ==')
-assert.equal(bundleId, 'dsh-prompt-injector', 'bundle id 必须等于包名'); ok('bundle id = dsh-prompt-injector')
+assert.equal(bundleId, '@runfa.li/dsh-prompt-injector', 'bundle id 必须等于包名'); ok('bundle id = @runfa.li/dsh-prompt-injector')
 assert.ok(bundleFactory, 'factory 存在')
 
 const exportsRef = bundleFactory(requireStub)

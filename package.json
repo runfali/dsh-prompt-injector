@@ -1,5 +1,5 @@
 {
-  "name": "dsh-prompt-injector",
+  "name": "@runfa.li/dsh-prompt-injector",
   "version": "0.3.0-rc.1",
   "description": "Generic per-turn prompt injector for the DeepSeek Harness web profile — manage a list of context prompts (with enable switch) in the settings page; every round of conversation injects each enabled prompt as a notice line (「上下文注入 xxx」) into the model context, exactly like the mem0 recall reminder. Host-only logic + client settings card; zero dsh source changes.",
   "type": "module",
@@ -22,6 +22,9 @@
     "test": "node --test test/*.test.mjs && node test/smoke.mjs && node test/entry-smoke.mjs && node test/client-smoke.mjs"
   },
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",

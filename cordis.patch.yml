@@ -18,7 +18,7 @@
 
 - insert:
     - id: prompt-injector
-      name: dsh-prompt-injector
+      name: '@runfa.li/dsh-prompt-injector'
       config:
         # `enabled` / `skipTrivial` omitted: schema defaults true (enabled,
         # skip trivial rounds). `prompts` omitted: empty default = nothing
