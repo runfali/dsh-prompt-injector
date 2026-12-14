@@ -1,0 +1,43 @@
+name: publish-npm
+
+# Publishes on every push to main, but only when package.json carries a version
+# that npm does not have yet: re-publishing an existing version is a hard 409,
+# so the version number in the commit is the release trigger.
+# 照 dsh-fact-memory 的 .github/workflows/publish.yml（2026-12-14 搬入）。
+on:
+  push:
+    branches: [main]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - run: npm ci --legacy-peer-deps
+      - run: npm test
+      - name: Show which account the token belongs to
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm whoami
+      - name: Publish when the version is new
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          URL_PATH=$(node -p "encodeURIComponent(require('./package.json').name)")
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$URL_PATH/$VERSION")
+          echo "registry status for $NAME@$VERSION: $STATUS"
+          # The registry, not the npm CLI's exit code, decides: npm view exits 0 for a
+          # missing package on some versions, which silently skipped every publish.
+          if [ "$STATUS" = "200" ]; then
+            echo "$NAME@$VERSION already exists - skipping."
+            exit 0
+          fi
+          npm publish --access public
