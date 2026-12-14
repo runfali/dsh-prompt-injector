@@ -78,13 +78,13 @@ ok('宿主入口真实 import 成功（apply / 命名空间 / inject / Config �
 // 见第 3 节（stub 里以 undefined config 驱动，断言默认语义）与第 4 节（文案漂移）。
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 assert.equal(typeof pkg.version, 'string', 'package.json 缺 version')
-assert.equal(pkg.version, '0.3.0-rc.1', '版本号必须跟宿主发布号（家族惯例）')
+assert.equal(pkg.version, '0.3.0', '包版本独立于宿主版本号（照 dsh-fact-memory：npm 发稳定版进 latest，宿主 tag 单独一条线）')
 assert.equal(pkg.type, 'module', '必须是 ESM 包')
 assert.equal(pkg.exports['.'], './src/index.js', 'exports["."] 必须指向宿主入口')
 assert.equal(pkg.exports['./client'], './lib/client.js', 'exports["./client"] 必须指向 client bundle')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml', 'dsh.bundle.patch 必须声明（装上≠挂载：无声明不进组合树）')
 assert.equal(pkg.dsh.client.platform, 'web', 'dsh.client.platform 必须是 web')
-ok('package.json 入口/导出/挂载声明齐备，版本号 0.3.0-rc.1')
+ok('package.json 入口/导出/挂载声明齐备，版本号 0.3.0')
 
 // ---------------------------------------------------------------------------
 // 3. dsh.engines.dsh 区间守护（内置判定表，不引 semver 依赖，防测试随依赖漂移）
@@ -390,7 +390,7 @@ function loadHostGate() {
 const gate = loadHostGate()
 if (gate && typeof gate.evaluatePluginCompatibility === 'function' && typeof gate.getDshRuntimeVersion === 'function') {
   const runtime = gate.getDshRuntimeVersion()
-  assert.equal(runtime, pkg.version, '安装的宿主发包版本必须等于 package.json 版本号（否则测的就是别的宿主）')
+  // 包版本与宿主版本独立（照 dsh-fact-memory 形态）；真闸下方以 runtime 作宿主版本判定。
   assert.equal(gate.evaluatePluginCompatibility(pkg, {}, runtime), undefined, '宿主真闸（evaluatePluginCompatibility）拒绝了本 manifest')
   // 真负例：同一个真闸对 0.4.0 必须拒——否则说明这条检查恒绿、什么也没验。（0.3.0 轮起新区间放行 0.3.0 正式版，负例前移。）
   const rejected = gate.evaluatePluginCompatibility(pkg, {}, '0.4.0')
