@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - run: npm test
       - name: Show which account the token belongs to
         env:

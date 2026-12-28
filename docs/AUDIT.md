@@ -262,3 +262,8 @@
 - `npm test` 全绿：`entry.test.mjs` 13 组（20 行 strict/宿主判定表 × 真实 semver + 真实宿主闸）、`v4-admission.test.mjs` 6 项（含真实 codec）、`smoke.mjs` 11 项、`entry-smoke.mjs` 6 项、`client-smoke.mjs` 17 项（新增 2 项）。
 - `git diff --check` 无输出；工作区未 commit / 未 push。
 - 临时审计目录 `D:\DSH\.gw-pi-audit` 已在收尾清理。
+
+## 四、发布工作流修复（2026-12-28）
+
+- 首次推送后 GitHub Actions `publish-npm` 在 `npm test` 阶段失败：工作流用 `npm ci --legacy-peer-deps` 安装，devDependencies 未直接声明 `@deepseek-ai/dsh-app-boot`，且该包的 peer `@deepseek-ai/cordis-plugin-group` 等不会被安装，导致 `test/entry.test.mjs` 的宿主真闸加载抛出 `ERR_MODULE_NOT_FOUND`（测试按约定拒绝假绿，因此失败）。
+- 修复：在 `devDependencies` 增加 `@deepseek-ai/dsh-app-boot: 0.4.0-rc.1`，用不带 `--legacy-peer-deps` 的 `npm install --package-lock-only` 重新生成 peer 完整的 `package-lock.json`，并将 `.github/workflows/publish.yml` 的 `npm ci --legacy-peer-deps` 改为 `npm ci`。在全新副本中 `npm ci && npm test` 全部通过（包括真实宿主闸与 17 项 client-smoke）。
