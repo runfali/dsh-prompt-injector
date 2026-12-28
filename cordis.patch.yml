@@ -1,15 +1,16 @@
 # dsh-prompt-injector bundle patch
 #
-# Install (standard bundle plugin, no dsh source changes):
-#   dsh plugin --profile web add /path/to/dsh-prompt-injector
+# Install (standard bundle plugin, no dsh source changes; DSH 0.4):
+#   dsh plugin --profile desktop add /path/to/dsh-prompt-injector
+#   (or --profile web for a web profile)
 # Uninstall:
-#   dsh plugin --profile web remove dsh-prompt-injector
+#   dsh plugin --profile desktop remove dsh-prompt-injector
 # Restart dsh after install/uninstall; settings-page edits apply immediately.
 #
-# 0.1.7 notes: the settings namespace IS the cordis row id ("prompt-injector");
-# dsh-settings serves it from this entry's volatile Config fields. Since 0.1.7
-# the plugin's peerDependencies range is enforced at install preflight and at
-# startup preflight.
+# 0.4 notes: the settings namespace IS the cordis row id ("prompt-injector");
+# dsh-settings serves it from this entry's volatile Config fields. The host
+# compatibility gate reads the top-level engines.dsh range first (peers only as
+# fallback); this package declares >=0.4.0-alpha.0 <0.5.0-0 everywhere.
 #
 # Defaults (enabled on install): no built-in prompts — the mechanism ships
 # empty (2026-08-29 open-source decision); users add their own prompts in

@@ -7,7 +7,7 @@
 [English](README.md) | 简体中文
 
 面向 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai/deepseek-harness)
-web profile 的**通用每轮上下文注入插件**。在设置页维护一份提示词清单，每一轮对话开始时，把每条启用中的提示词以一行紧凑的折叠提醒注入模型上下文（行首「上下文注入」前缀由界面自动添加，行标题即你的提示词标题）——记忆插件所用的同款注入机制，改为可配置复用：任何想约束模型执行的纪律，都能加一条提示词，不必为每条规则单独写插件。
+桌面端与 web profile 的**通用每轮上下文注入插件**。在设置页维护一份提示词清单，每一轮对话开始时，把每条启用中的提示词以一行紧凑的折叠提醒注入模型上下文（行首「上下文注入」前缀由界面自动添加，行标题即你的提示词标题）——记忆插件所用的同款注入机制，改为可配置复用：任何想约束模型执行的纪律，都能加一条提示词，不必为每条规则单独写插件。
 
 ```text
 [上下文注入 | plugin:dsh-prompt-injector] 图谱·Wiki 提醒  ← 每条启用提示词一行，
@@ -66,34 +66,23 @@ web profile 的**通用每轮上下文注入插件**。在设置页维护一份�
 
 ## 环境要求
 
-- DeepSeek Harness (dsh) **≥ 0.1.2-alpha.3**（web profile），Node.js `^22.19.0 || >=24.0.0`。机器可读区间（`dsh.engines.dsh` 与 `peerDependencies` 的 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-settings` 两项）为 `">=0.1.2-alpha.3 <0.1.8 || >=0.1.5-alpha.1 <0.1.6 || >=0.1.7-alpha.0 <0.1.8 || >=0.2.0-alpha.0 <0.3.0 || >=0.2.1-alpha.0 <0.3.0 || >=0.2.2-alpha.0 <0.3.0 || >=0.3.0-alpha.0 <0.4.0"`——**析取子句不可省**：npm semver 规定预发布版本只被「区间内含同 `[major,minor,patch]` 元组的预发布」的区间满足（pnpm 安装期的严格模式），`0.1.5-rc.*`、`0.1.7-rc.*`、`0.2.0-rc.*`、`0.2.1-rc.*`、`0.2.2-rc.*`、`0.3.0-rc.*` 各需自己的子句。**0.1.7 起 peer 区间被宿主强制校验**：安装期（插件管理器 preflight）与启动期（profile 兼容 preflight）均会消费，不匹配即拒绝安装/挂载。已在 dsh **0.3.0-rc.1** 实测（更早版本在 0.2.2-rc.1 / 0.2.1-rc.2 / 0.2.0-rc.1 / 0.1.7-rc.1 / 0.1.5-rc.1 / 0.1.2-alpha.4 实测）——一次性 Profile 安装/启动/卸载证据见 [docs/EVIDENCE.md](docs/EVIDENCE.md)，真机注入实录见 [docs/AUDIT.md](docs/AUDIT.md)。
+- DeepSeek Harness (dsh) **0.4.x**（桌面端与 web profile；已在 **0.4.0-rc.1** 实测），Node.js `^22.19.0 || >=24.0.0`。本版本只支持当前 0.4 线，0.3 及更早版本有意不再支持。机器可读区间为 `">=0.4.0-alpha.0 <0.5.0-0"`，顶层 `engines.dsh`、`dsh.engines.dsh` 与 `peerDependencies` 的 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-settings` 逐字一致。上界 `<0.5.0-0` 在严格模式与宿主 `includePrerelease` 模式下都排除 0.5 预发布与正式版。
 
-  > **0.2.1 / 0.2.2 / 0.3.0 子句修的是「装不上」，不是「加载被拒」（实测订正，别照抄 0.2.0 那轮的说法）**：
-  > 在 dsh 0.2.1、0.2.2 与 0.3.0 上**旧区间本来就能通过宿主闸**——`>=0.2.2-alpha.0 <0.3.0` 的上界自身预发布
-  > 被 `includePrerelease` 绕过，纯比较器下 `0.3.0-rc.1 < 0.3.0` 成立，真闸函数返回 `undefined`（放行）。
-  > 真正被拒的是 **pnpm 安装期的严格模式**。0.2.0 那轮才是「加载被拒」（旧区间根本没有 `0.2.x` 段）。
-  > 两轮成因不同，别混为一谈。0.2.2 轮另加真负例（须拒 `0.3.0`），0.3.0 轮真负例前移到 `0.4.0`（新区间放行 0.3.0 正式版，真闸必须拒 0.4.0，否则检查恒绿）。
-
-  > **两条判定的差异（0.2.0 适配轮实测订正）**：宿主闸用的是
-  > `semver.satisfies(rt, range, { includePrerelease: true })`，此模式下**预发布可见性规则被整体绕过**，
-  > 于是「上界自身的预发布」也会被放行——`<0.4.0` 放行 `0.4.0-rc.1`、`<0.1.8` 放行 `0.1.8-rc.1`。
-  > 严格模式（pnpm 安装期，默认选项）则会拒绝它们。所以上界拦的是**正式版**，不是预发布。
-  > 若需要连 `0.4.0-*` 预发布一起拒，上界须写成 `<0.4.0-0`。两个模式逐行实测见 `test/entry.test.mjs`。
-  > **另**：兼容闸读的是**顶层** `engines.dsh`（0.2.1 起：存在时它单独判定、peers 被忽略；
-  > 0.3.0-rc.1 实装见 `dsh-app-boot/lib/index.js:7991-7995`）。本仓把区间放在**嵌套的** `dsh.engines.dsh`，
-  > 所以实际仍由 `peerDependencies` 决定——两者必须逐字一致，测试已守护。
--- 运行时依赖：**无**。仅声明四个 peer（`@deepseek-ai/dsh`、`@deepseek-ai/dsh-settings`、`@deepseek-ai/schemastery` `~3.18.4 || ~3.19.0 || ~3.20.0`、`react` `^19.3.1`），全部由 dsh 宿主自身提供；3.19 段对应 dsh 0.2.2 自带的 schemastery 3.19.0，3.20 段对应 dsh 0.3.0 自带的 3.20.0，`react ^19.3.1` 对应宿主 0.3 客户端运行时 React 19.3（0.2.x 为 React 18）。
+  > **0.4 宿主闸读取规则**：`dsh-app-boot` 用 `semver.satisfies(runtime, range, { includePrerelease: true })` 判定；从 0.4 运行时开始，**顶层 `engines.dsh` 存在时单独判定**，忽略 peers；只有顶层字段缺失时才回退到 `@deepseek-ai/dsh*` peers。本包所有声明逐字一致，`test/entry.test.mjs` 已用真实 `evaluatePluginCompatibility` 钉住 0.4 放行、0.5/0.3 拒绝，以及 engines 优先 / peers 回退两条路径。`>=0.4.0-alpha.0` 覆盖 0.4.0 预发布与正式版；严格 semver 对未来的 0.4.x 预发布仍遵循 npm 的预发布元组规则，而宿主闸会放行。
+- 运行时依赖：**无**。仅声明四个 peer（`@deepseek-ai/dsh`、`@deepseek-ai/dsh-settings`、`@deepseek-ai/schemastery` `~3.21.0`、`react` `^19.3.1`），全部由 dsh 宿主自身提供，版本与 0.4.0-rc.1 桌面运行时一致。
 - 安全与失败边界：无网络访问、无子进程、无文件写；注入全路径 try/catch 包裹，插件故障不破坏对话轮次；注入文本永不执行。
 - 提示词正文里引用的命令（图谱服务、wiki 检索等）属于你自己的环境——它们只是文本，插件不执行任何东西。
+- 0.4 适配证据与契约矩阵：[docs/DSH-0.4.0-ADAPTATION.md](docs/DSH-0.4.0-ADAPTATION.md)。
 
 ## 安装
 
 ```bash
-dsh plugin --profile web add /path/to/dsh-prompt-injector
+# DSH 桌面端 profile（web profile 请改用 `--profile web`）：
+dsh plugin --profile desktop add /path/to/dsh-prompt-injector
 # 重启 dsh
 ```
 
-卸载：`dsh plugin --profile web remove dsh-prompt-injector`
+卸载：`dsh plugin --profile desktop remove dsh-prompt-injector`
 
 重启后到 设置 → 插件 →「上下文注入」管理提示词。提示词列表**初始为空**——不自带任何内容，添加后才注入。
 
@@ -110,7 +99,7 @@ dsh plugin --profile web add /path/to/dsh-prompt-injector
 设置页直接编辑；用户层优先于组合默认值。也可在 profile patch 中覆盖：
 
 ```yaml
-# ~/.dsh/profiles/web/cordis.patch.yml
+# ~/.dsh/profiles/desktop/cordis.patch.yml（web profile 用 profiles/web）
 - insert:
     - id: prompt-injector
       name: dsh-prompt-injector
@@ -160,18 +149,19 @@ dsh plugin --profile web add /path/to/dsh-prompt-injector
 ## 开发与测试
 
 ```bash
-npm test                          # 下面三套按序全跑
-node --test test/entry.test.mjs   # 真宿主入口加载 + engines 区间 + 三处键集合一致（先跑）
-node --test test/smoke.mjs        # host 逻辑：默认值/归一化/注入决策/压缩代际
-node --test test/entry-smoke.mjs  # host 入口加载 + pre-step/compaction 端到端
-node test/client-smoke.mjs        # client bundle：slot 契约/翻译/卡片渲染/trigger 下拉
+npm test                              # 下面全部按序运行
+node --test test/entry.test.mjs       # 真宿主入口加载 + 0.4 区间/兼容闸 + 三处键集合一致（先跑）
+node --test test/v4-admission.test.mjs # 真实 V4 准入/编解码校验注入消息
+node --test test/smoke.mjs            # host 逻辑：默认值/归一化/注入决策/压缩代际
+node --test test/entry-smoke.mjs      # host 入口加载 + pre-step/compaction 端到端
+node test/client-smoke.mjs            # client bundle：slot 契约/翻译/summary+page 双视图/trigger 下拉
 ```
 
 结构：
 
-- `src/index.js` — 插件入口：`settings.installSection` 接线（dsh 0.1.2-alpha.3+，0.1.5-rc.1 无变化）+ `agent/pre-step` 注入 + agent hooks/backfill。
+- `src/index.js` — 插件入口：导出 `Config`（volatile 字段），经 `ctx.inject(['settings'])` 调 `settings.configure({ auto: false }, fiber)`；`agent/pre-step` 注入 + agent hooks/backfill。
 - `src/logic.js` — 零依赖纯逻辑（默认提示词 / `normPrompts` / `isTrivialPrompt` / `makePromptMessage` / `shouldInject` / `selectPrompts` 代际选择器）。
-- `lib/client.js` — 设置卡（总开关 + 琐碎过滤 + 提示词列表编辑器），`PInj_` 前缀样式防冲突。
+- `lib/client.js` — 设置卡（总开关 + 琐碎过滤 + 提示词列表编辑器），在 `plugins.item` 注册并结合 0.4 的 `summary`（描述）与 `page`（表单）双视图，`PInj_` 前缀样式防冲突。
 
 ## 许可
 

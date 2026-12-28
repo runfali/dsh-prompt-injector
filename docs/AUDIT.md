@@ -222,3 +222,43 @@
 `source.kind:'plugin'` 记为「不变」——那是按 0.1.5（V3）源码下的判断，0.1.7 升 V4
 后已失效。0.1.7 适配那轮改对了 settings 接线，**漏了 source 形态**，且真机注入证据
 是 V3 时代的（本轮已标注）。
+
+---
+
+# 第八轮（2026-12-27 —— dsh 0.4.0-rc.1 适配审计）
+
+背景：0.4 适配完成后独立复核本次改动面，并用 `resources/app.asar/dsh/` 内 0.4.0-rc.1 真实宿主源码与依赖逐项核对运行契约。**结论：无 P0/P1；修复 P2×2、P3×1。**
+
+## 一、0.4 宿主契约复核（源码实证）
+
+- **版本闸**：`dsh-app-boot/lib/index.js` 的 `unmetRequirements` 只检查顶层 `engines.dsh`（存在则忽略 peers），使用 `satisfies(runtime, range, { includePrerelease: true })`；本仓 `>=0.4.0-alpha.0 <0.5.0-0` 在真实 `evaluatePluginCompatibility` 下对 0.4.0-rc.1 返回 `undefined`，对 0.5/0.3 配真负例。
+- **volatile 热配置**：`@deepseek-ai/cosmokit` 的 `createVolatile(value)` 返回 `Object.freeze({ get: () => current, ... })`；`readField` 的 `.get()` 解引用契约成立；`dsh-settings.describe()` 按 `volatileForm(schema)` 枚举命名空间，`auto:false` 不阻止其进入 active namespace。
+- **配置控制器**：`dsh-client-ui-settings` 的 `ConfigFormsService.get(ns)` 返回缓存 `ConfigFormController`；`whileServed` 在 namespace 出现时同步调用注册回调并返回 disposer；`set/unset → mutate` 等待远端 `remote.settings.mutate`，响应 `ok:false` 时 `recover` 并返回 `false`，传输层失败会 **reject**。
+- **插件页槽位**：`dsh-client-ui-plugin-manager` 用 `renderSlot('plugins.item', {view:'summary'}, {only:item.id})` 与 `{view:'page', form}` 渲染同一插件；`plugins.item` 声明存在。`dsh-client-ui-renderer` 的 `runInject` 把 `hooks.promptInjector` 绑定为 `props.usePromptInjector`（`standardHookPropName` + `observableHook(store)`），`form.store` 的 `getSnapshot/subscribe` 满足契约。
+- **会话/代理事件**：`dsh-agent` 的 `agent/created` 载荷 `{agent, source}`、`agent/disposed` 为 `{agent}`、`agents.list()` 可用；`dsh-agent-loop` 的 `agent/pre-step` waterfall 载荷含 `messages/turn/step/modelSelection`，宿主在插件 decision 外再附 `assembly`/`selection`/`toolStep`，插件展开保留字段正确。
+- **会话事件**：`session/event` 回调仍为 `(session, event)`，`session/disposed` 在 0.4 事件目录中的签名为 `(this: Scoped<Session>, session: Session)`；`compaction/summary` 仍由 `session.append` 写入（字段在 `event.data`），本插件计数与清理逻辑兼容。
+- **消息 V4**：`plugin:dsh-prompt-injector` source kind 仍被 0.4 `dsh-session-format-v3-to-v4` 接受，`test/v4-admission.test.mjs` 用真实准入/编解码器往返验证。
+
+## 二、发现与修复
+
+### P2-1（已修复）保存 Promise reject 会让卡片永久卡在「保存中…」
+
+- 现状：`PIForm.actions().save` 逐个 `await runs[i]()`，没有 `try/catch/finally`。`ConfigFormController.set/unset` 在断网/传输失败时 reject，异常向外冒泡，`self.saving` 永不归零，按钮永久 disabled，失败提示也不出现。
+- 修：`lib/client.js:221` 的保存循环捕获每个 run 的 reject，置 `landed=false` 后跳出，并用 `finally` 统一收尾：成功时仅清理本次 planned 引用对应的 staged；无论成功失败都重置 `saving=false`、`failed=!landed` 并 `publish()`。暂存值在失败时保留，可重试/放弃。
+- 回归：`test/client-smoke.mjs:345` 起新增「set reject → saving 退出、failed=true、暂存保留 → 恢复 set → 重试成功」。
+
+### P3-1（已修复）头部「启用中 N 条」把停用/空正文行也计数
+
+- 原实现 `promptCount = stagedList.length`，包含 `enabled:false` 与空正文行；而 host `selectPrompts` 只注入 `enabled !== false && text` 的行（空正文行会有不注入警示）。
+- 修：`lib/client.js:179` 改为过滤 `p && p.enabled !== false && p.text`；回归测试断言 4 行中 2 行有效时显示 2。
+
+### P2-2（已修复）真闸/semver 依赖缺失时测试打印「跳过」仍算通过
+
+- 原 `test/entry.test.mjs` 在 `semver` 或 `@deepseek-ai/dsh-app-boot` 不可解析时执行 `ok('跳过')`，整份测试仍退出 0；真闸守护可能在无依赖环境静默失效。
+- 修：默认直接抛错失败；只有显式设置 `DSH_PI_ALLOW_MISSING_HOST_DEPS=1` 才允许记录跳过（与 `DSH_PI_ALLOW_MISSING_V4_CODEC=1` 的显式降级风格一致）。当前环境实测真闸正常执行：runtime=0.4.0-rc.1 放行，0.5/0.3 被拒。
+
+## 三、验证结果（2026-12-27）
+
+- `npm test` 全绿：`entry.test.mjs` 13 组（20 行 strict/宿主判定表 × 真实 semver + 真实宿主闸）、`v4-admission.test.mjs` 6 项（含真实 codec）、`smoke.mjs` 11 项、`entry-smoke.mjs` 6 项、`client-smoke.mjs` 17 项（新增 2 项）。
+- `git diff --check` 无输出；工作区未 commit / 未 push。
+- 临时审计目录 `D:\DSH\.gw-pi-audit` 已在收尾清理。

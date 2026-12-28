@@ -1,7 +1,7 @@
 /**
- * V4 source-admission 回归守护（本仓 P0 先例：0.1.7-rc.1 真机「本轮运行失败」）。
+ * V4 source-admission 回归守护（本仓 P0 先例：「本轮运行失败」）；0.4 宿主仍强制该准入。
  *
- * 事故：0.1.7 会话格式升级 V4 后，`kind:'plugin'` + `plugin:'<名字>'` 这组 V3 旧包装
+ * 事故：会话格式为 V4 后，`kind:'plugin'` + `plugin:'<名字>'` 这组 V3 旧包装
  * 被 V4 原生准入直接拒绝。注入消息每轮都带这个 source，于是真机上
  * 「加提示词 → 开启会话 → 本轮运行失败 format v4 message requires a producer-owned
  * source kind」。当时 smoke.mjs / entry.test.mjs 都断言 kind==='plugin'，把错误契约
@@ -84,7 +84,7 @@ if (assertV4RowAdmission === undefined && process.env.DSH_PI_ALLOW_MISSING_V4_CO
     '找不到 @deepseek-ai/dsh-session-format-v3-to-v4 的 assertV4RowAdmission，V4 准入守护无法执行。\n' +
     '  该包是 @deepseek-ai/dsh 的传递依赖；请先安装开发依赖（pnpm install / npm install）。\n' +
     '  确实无法安装、需要临时跳过时显式设置 DSH_PI_ALLOW_MISSING_V4_CODEC=1' +
-    '（跳过等于放弃这道守护——0.1.7 的「本轮运行失败」就是没有它才漏出去的）。'
+    '（跳过等于放弃这道守护——「本轮运行失败」就是没有它才漏出去的）。'
   )
 }
 

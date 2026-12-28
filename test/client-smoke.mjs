@@ -6,9 +6,10 @@
  * 执行 apply，验证：
  * 1. bundle id 与包名一致（dsh-client-modules 契约）
  * 2. locale 词典注册（zh/en 键集合一致、覆盖全部 label/hint/UI 文案）
- * 3. configForms.get 绑定 namespace=prompt-injector（0.1.7：settingsScope 已移除）
- * 4. settings.plugin.item 槽位注册：key/locale 正确，inject() 提供 hooks+actions
- * 5. 卡片渲染：展开态包含「添加提示词」按钮、布尔字段、提示词行
+ * 3. configForms.get 绑定 namespace=prompt-injector（0.4 ConfigFormController）
+ * 4. plugins.item 槽位注册：id/locale 正确，inject() 提供 hooks+actions
+ * 5. 0.4 双视图：summary 只返回描述、page 渲染完整卡片，且 hooks 调用次数稳定
+ * 6. 卡片渲染：展开态包含「添加提示词」按钮、布尔字段、提示词行
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -33,8 +34,9 @@ function renderTree(node) {
   for (const child of node.children || []) renderTree(child)
 }
 let elementCount = 0
+let useStateCalls = 0
 const reactStub = {
-  useState: (init) => [typeof init === 'boolean' ? true : (typeof init === 'function' ? init() : init), () => {}],
+  useState: (init) => { useStateCalls += 1; return [typeof init === 'boolean' ? true : (typeof init === 'function' ? init() : init), () => {}] },
   useSyncExternalStore: (subscribe, getSnapshot) => {
     subscribe(() => {})
     return getSnapshot()
@@ -84,18 +86,19 @@ assert.ok(bundleFactory, 'factory 存在')
 const exportsRef = bundleFactory(requireStub)
 assert.equal(exportsRef.inject.length, 3, 'inject 服务数'); ok('exports.inject = [slots, locale, configForms]')
 
-// ---- 桩环境：settingsScope + locale + slots ----
+// ---- 桩环境：configForms + locale + slots ----
 const localeDicts = {}
 let boundNamespace = null
 const scopeListeners = new Set()
 const scopeState = {
   status: 'ready',
   writable: true,
+  revision: 1,
+  base: { enabled: true, skipTrivial: true, prompts: [] },
   value: { enabled: true, skipTrivial: true, prompts: [{ id: 'g1', title: '图谱·Wiki 提醒', text: '正文', enabled: true }] },
   user: {}
 }
 const scopeStub = {
-  bind({ namespace }) { boundNamespace = namespace; return scopeStub },
   getSnapshot: () => scopeState,
   subscribe(fn) { scopeListeners.add(fn); return () => scopeListeners.delete(fn); },
   set: async (key, value) => {
@@ -114,7 +117,7 @@ const scopeStub = {
 }
 let slotEntry = null
 const slotsStub = {
-  // 0.1.7 契约：inject(key, callback) —— callback 返回 disposer（注册即返回值）
+  // 0.4 契约：inject(key, callback) —— callback 返回 disposer（注册即返回值）
   inject(slot, callback) {
     const reg = callback()
     slotEntry = { slot, reg }
@@ -122,7 +125,7 @@ const slotsStub = {
   },
   register(def, component) { return { def, component } }
 }
-// 0.1.7 configForms 契约：get(ns) 返回 ConfigFormController（scope 同形）；
+// 0.4 configForms 契约：get(ns) 返回 ConfigFormController（快照含 status/value/base/user/revision/writable）；
 // whileServed(namespaces, register) 在命名空间被服务时执行 register 回调。
 const configFormsStub = {
   get(ns) { boundNamespace = ns; return scopeStub },
@@ -132,7 +135,7 @@ const ctxStub = {
   effect(fn) { return fn() },
   locale: {
     register(ns, dict) { localeDicts[ns] = dict },
-    // 0.1.7：label thunk 经 locale.bind(NS) 现读（列表页标题随 locale 刷新）
+    // label thunk 经 locale.bind(NS) 现读（插件列表/配置页标题随 locale 刷新）
     bind(ns) { return (key, params) => { const d = localeDicts[ns] || {}; let v = d[key] || key; if (params && typeof params.n === 'number') v = v.replace('{n}', String(params.n)); return v } }
   },
   configForms: configFormsStub,
@@ -160,7 +163,7 @@ assert.equal(boundNamespace, 'prompt-injector', 'namespace 必须 = prompt-injec
 ok('configForms.get 绑定 namespace = prompt-injector')
 
 console.log('== slot ==')
-assert.equal(slotEntry.slot, 'plugins.item', 'slot 类型（0.1.7 设置卡迁入插件页 plugins.item）')
+assert.equal(slotEntry.slot, 'plugins.item', 'slot 类型（0.4 设置卡位于插件页 plugins.item）')
 const injected = slotEntry.reg
 assert.equal(injected.def.name, 'plugins.item')
 assert.equal(injected.def.id, 'prompt-injector', '注册 id 必须 = 行 id（ItemDetail 表单按 id 匹配 ns）')
@@ -195,6 +198,31 @@ for (const needle of ['上下文注入（通用提示词）', '启用注入', '�
   assert.ok(joined.includes(needle), '渲染文案应含: ' + needle)
 }
 ok('卡片渲染包含全部控件文案（含提示词行与添加按钮）')
+
+console.log('== 0.4 双视图（plugins.item summary / page） ==')
+// 宿主插件页对同一插件分别以 view:'summary'（列表描述）与 view:'page'（配置页，带 form）渲染。
+// summary 也必须无条件调用 React hooks，否则视图切换时 hooks 次数变化会触发 React 报错。
+const summaryHooksBefore = useStateCalls
+const summaryText = CardWithHooks({ t: (k) => zh[k] || k, view: 'summary', form: { ns: 'prompt-injector' } })
+assert.equal(summaryText, zh['card.description'], 'summary 视图只返回描述文案')
+assert.equal(useStateCalls - summaryHooksBefore, 1, 'summary 视图也必须调用 useState（hooks 不可条件调用）')
+const pageHooksBefore = useStateCalls
+const pageTree = jsxStub(CardWithHooks, { t: (k) => zh[k] || k, view: 'page', form: { ns: 'prompt-injector' } })
+const pageTexts = []
+function collectPageText(node) {
+  if (node === null || node === undefined) return
+  if (typeof node === 'string') { pageTexts.push(node); return }
+  if (node.props && typeof node.props.value === 'string' && node.props.value) pageTexts.push(node.props.value)
+  if (typeof node.type === 'function') { collectPageText(node.type(node.props)); return }
+  for (const child of node.children || []) collectPageText(child)
+}
+collectPageText(pageTree)
+const pageJoined = pageTexts.join(' ')
+for (const needle of ['启用注入', '琐碎输入跳过', '提示词列表', '保存']) {
+  assert.ok(pageJoined.includes(needle), 'page 视图渲染文案应含: ' + needle)
+}
+assert.equal(useStateCalls - pageHooksBefore, 1, 'page 视图与 summary 视图的 hooks 调用次数一致')
+ok('0.4 双视图：summary 描述 / page 完整表单 / hooks 调用次数稳定')
 
 console.log('== form 保存链路（2026-08-26 第二轮审计固化）==')
 const snap = () => payload.hooks.promptInjector.getSnapshot()
@@ -312,5 +340,30 @@ assert.ok(roSelects.length >= 1 && roSelects.every((props) => props.disabled ===
 scopeState.writable = savedWritable
 scopeListeners.forEach((fn) => fn())
 ok('只读态 trigger 下拉禁用')
+
+console.log('== 保存异常恢复 / 启用计数（2026-12-27 审计）==')
+// 1. ConfigFormController.set/unset 在传输失败时会 reject：不能让 saving 永远为 true
+const originalSetForThrow = scopeStub.set
+scopeStub.set = async () => { throw new Error('transport down') }
+payload.edit('enabled', false)
+await payload.save()
+assert.equal(snap().shell.saving, false, 'set reject 后必须退出 saving（否则按钮永久卡住）')
+assert.equal(snap().shell.failed, true, 'set reject 后应显示保存失败')
+assert.equal(snap().enabled.stagedBool, false, '失败后暂存值必须保留以便重试')
+scopeStub.set = originalSetForThrow
+await payload.save()
+assert.equal(snap().shell.failed, false, '重试成功后清除 failed')
+assert.equal(scopeState.user.enabled, false, '重试成功后落盘')
+ok('保存 reject 不卡死 saving，保留暂存并可重试')
+// 2. “启用中 N 条”只数真正会被 host 注入的行（启用且正文非空）
+payload.edit('prompts', [
+  { id: 'count-a', title: 'A', text: '正文A', enabled: true },
+  { id: 'count-b', title: 'B', text: '正文B', enabled: false },
+  { id: 'count-c', title: 'C', text: '', enabled: true },
+  { id: 'count-d', title: 'D', text: '正文D', enabled: true }
+])
+assert.equal(snap().status.promptCount, 2, '停用行和空正文行不应计入启用中')
+payload.discard()
+ok('启用计数与 host 注入过滤一致（启用且有正文）')
 
 console.log('\n全部通过: ' + PASS.length + ' 项')

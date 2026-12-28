@@ -6,9 +6,9 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-Generic **per-turn context injection** for the
-[DeepSeek Harness (dsh)](https://github.com/deepseek-ai/deepseek-harness) web
-profile. Manage a list of prompts in the settings page; every conversation
+Generic **per-turn context injection** for the current
+[DeepSeek Harness (dsh)](https://github.com/deepseek-ai/deepseek-harness)
+desktop and web runtime. Manage a list of prompts in the settings page; every conversation
 round injects each enabled prompt into the model context as a compact
 collapsed "Context injection" notice line (the leading label and the plugin
 name are added by the UI; the row title is your prompt title) — the exact
@@ -106,63 +106,48 @@ redlines, reply style…), add a prompt in the settings page.
 
 ## Requirements
 
-- DeepSeek Harness (dsh) **≥ 0.1.2-alpha.3** (web profile), Node.js
-  `^22.19.0 || >=24.0.0`. The machine-readable range (both `dsh.engines.dsh`
-  and the `peerDependencies` entries for `@deepseek-ai/dsh` /
-  `@deepseek-ai/dsh-settings`) is
-  `">=0.1.2-alpha.3 <0.1.8 || >=0.1.5-alpha.1 <0.1.6 || >=0.1.7-alpha.0 <0.1.8 || >=0.2.0-alpha.0 <0.3.0 || >=0.2.1-alpha.0 <0.3.0 || >=0.2.2-alpha.0 <0.3.0 || >=0.3.0-alpha.0 <0.4.0"` —
-  the disjunctions exist because npm semver only lets a **prerelease** be
-  satisfied by a range that carries a prerelease with the same
-  `[major,minor,patch]` tuple, so `0.1.5-rc.*`, `0.1.7-rc.*`, `0.2.0-rc.*`,
-  `0.2.1-rc.*`, `0.2.2-rc.*` and `0.3.0-rc.*` each need their own clause. Since dsh 0.1.7 the
-  `peerDependencies` range is **enforced** at install time (plugin-manager
-  preflight) and at startup (profile compatibility preflight). Verified on dsh
-  **0.3.0-rc.1** (and earlier on 0.2.2-rc.1 / 0.2.1-rc.2 / 0.2.0-rc.1 / 0.1.7-rc.1 /
-  0.1.5-rc.1 / 0.1.2-alpha.4) — a disposable-profile install/start/uninstall transcript is in
-  [docs/EVIDENCE.md](docs/EVIDENCE.md), and the real-machine injection run is
-  recorded in [docs/AUDIT.md](docs/AUDIT.md).
+- DeepSeek Harness (dsh) **0.4.x** (desktop and web runtime; verified on
+  **0.4.0-rc.1**), Node.js `^22.19.0 || >=24.0.0`. This release supports the
+  current 0.4 line only; 0.3 and older are intentionally not supported (the
+  complete range is
+  `">=0.4.0-alpha.0 <0.5.0-0"`, shared verbatim by top-level `engines.dsh`,
+  `dsh.engines.dsh`, and the `@deepseek-ai/dsh` / `@deepseek-ai/dsh-settings`
+  peers). The `<0.5.0-0` upper bound excludes 0.5 prereleases as well as 0.5
+  releases in both strict and include-prerelease semver modes.
 
-  > **Two semver modes.** The host gate evaluates with
-  > `{ includePrerelease: true }`, which **bypasses** npm's prerelease-visibility
-  > rule, so a prerelease *of the upper bound* also passes: `<0.1.8` admits
-  > `0.1.8-rc.1` and `<0.4.0` admits `0.4.0-rc.1`. Strict semver (pnpm install)
-  > rejects those. The upper bound therefore blocks the **release** version, not
-  > its prereleases; use `<0.4.0-0` if you need to exclude `0.4.0-*` too.
-
-  > **The 0.2.1 / 0.2.2 / 0.3.0 clauses fix install, not loading.** On dsh 0.2.1,
-  > 0.2.2 and 0.3.0 the host gate *already* admitted this plugin under the previous range
-  > (`>=0.2.2-alpha.0 <0.3.0` passes `0.3.0-rc.1` because the
-  > upper bound's own prerelease is exempted). What failed was **strict mode** at
-  > `pnpm install`. Do not read those clauses as "the plugin would not load" —
-  > that was the 0.2.0 situation, where the range had no `0.2.x` clause at all.
-  > Also note the gate has preferred a **top-level** `engines.dsh` since 0.2.1
-  > (`dsh-app-boot/lib/index.js:7991-7995` in 0.3.0-rc.1: when present it decides alone and
-  > `peerDependencies` are ignored). This package puts its range in the nested
-  > `dsh.engines.dsh`, so peers still decide — keep the two byte-identical
-  > (guarded by `test/entry.test.mjs`, which also runs the host's real
-  > `evaluatePluginCompatibility` with a true negative).
+  > **How the 0.4 host gate reads it.** `dsh-app-boot` evaluates
+  > `semver.satisfies(runtime, range, { includePrerelease: true })`. Starting
+  > with the 0.4 runtime, a **top-level** `engines.dsh` wins and peers are
+  > ignored; peers are only a fallback when that field is absent. This package
+  > declares all of them identically and `test/entry.test.mjs` pins the real
+  > `evaluatePluginCompatibility` result for 0.4, true negatives for 0.5/0.3,
+  > and both engines-first / peers-fallback paths. `>=0.4.0-alpha.0` covers
+  > 0.4.0 prereleases and releases; strict semver still follows npm's
+  > prerelease-tuple rule for future 0.4.x prereleases, while the host gate
+  > accepts them.
 - Runtime dependencies: **none**. The plugin declares four peers only
   (`@deepseek-ai/dsh`, `@deepseek-ai/dsh-settings`, `@deepseek-ai/schemastery`
-  `~3.18.4 || ~3.19.0 || ~3.20.0`, `react` `^19.3.1`) — all provided by the dsh host install itself.
-  The schemastery clauses cover the 3.18 line, the 3.19 line that dsh 0.2.2
-  ships (the host bundles 3.19.0) and the 3.20 line that dsh 0.3.0 ships (the
-  host bundles 3.20.0). The `react` peer `^19.3.1` matches the host 0.3 client
-  runtime (React 19.3; 0.2.x shipped React 18).
+  `~3.21.0`, `react` `^19.3.1`) — all provided by the dsh host install itself.
+  schemastery `~3.21.0` and React `^19.3.1` match the 0.4.0-rc.1 desktop
+  runtime.
 - Security & failure bounds: no network access, no child processes, no
   filesystem writes; every injection is wrapped, so a plugin fault can never
   break a conversation turn. Injected text is never executed.
 - The prompts you write may reference your own tooling (code graph services,
   wiki search commands, …) — those are just text; nothing is executed by the
   plugin.
+- 0.4 adaptation evidence & contract matrix:
+  [docs/DSH-0.4.0-ADAPTATION.md](docs/DSH-0.4.0-ADAPTATION.md).
 
 ## Installation
 
 ```bash
-dsh plugin --profile web add /path/to/dsh-prompt-injector
+# DSH desktop profile (use `--profile web` for a web profile):
+dsh plugin --profile desktop add /path/to/dsh-prompt-injector
 # restart dsh
 ```
 
-Uninstall: `dsh plugin --profile web remove dsh-prompt-injector`
+Uninstall: `dsh plugin --profile desktop remove dsh-prompt-injector`
 
 After restart, open Settings → Plugins → "Context injection" to manage prompts.
 The prompt list **starts empty** — nothing is injected until you add your own.
@@ -181,7 +166,7 @@ The settings page edits these; the user layer wins over the composition
 defaults. To override via the profile patch:
 
 ```yaml
-# ~/.dsh/profiles/web/cordis.patch.yml
+# ~/.dsh/profiles/desktop/cordis.patch.yml (use profiles/web for a web profile)
 - insert:
     - id: prompt-injector
       name: dsh-prompt-injector
@@ -247,23 +232,25 @@ worked in practice:
 ## Development & testing
 
 ```bash
-npm test                          # all three suites below, in order
-node --test test/entry.test.mjs   # real host-entry load + engines range + key-set parity (run first)
-node --test test/smoke.mjs        # host logic: defaults, normalization, injection decision, generations
-node --test test/entry-smoke.mjs  # host entry load + pre-step/compaction end-to-end
-node test/client-smoke.mjs        # client bundle: slot contract, locale, card rendering, trigger select
+npm test                              # all suites below, in order
+node --test test/entry.test.mjs       # real host-entry load + 0.4 range/gate + key-set parity (run first)
+node --test test/v4-admission.test.mjs # real V4 admission/codec on injected messages
+node --test test/smoke.mjs            # host logic: defaults, normalization, injection decision, generations
+node --test test/entry-smoke.mjs      # host entry load + pre-step/compaction end-to-end
+node test/client-smoke.mjs            # client bundle: slot contract, locale, summary/page views, trigger select
 ```
 
 Layout:
 
-- `src/index.js` — plugin entry: `settings.installSection` wiring (dsh
-  0.1.2-alpha.3+; unchanged in 0.1.5-rc.1) + `agent/pre-step` injection +
-  agent hooks/backfill.
+- `src/index.js` — plugin entry: exports `Config` (volatile fields) and wires
+  `ctx.inject(['settings'])` → `settings.configure({ auto: false }, fiber)`;
+  `agent/pre-step` injection plus agent hooks/backfill.
 - `src/logic.js` — zero-dependency pure logic (defaults, `normPrompts`,
   `isTrivialPrompt`, `makePromptMessage`, `shouldInject`, `selectPrompts`
   generation selector).
 - `lib/client.js` — settings card (master switch + trivial toggle + prompt
-  list editor), `PInj_` prefixed styles.
+  list editor) registered in `plugins.item` with 0.4 `summary` (description)
+  and `page` (form) views, `PInj_` prefixed styles.
 
 ## License
 

@@ -8,23 +8,22 @@
  * logic.js（零依赖），两类测试都抓不到。本测试直接 import index.js，
  * 任何导入/顶层求值错误都会在此炸出。
  *
- * 0.1.7 契约（本文件 2026-09-25 修正）：
- * - `settings.installSection` / `settingsNamespace` 已从 dsh-settings 移除；
- *   插件改经 `ctx.inject(['settings'])` 调 `settings.configure({auto:false}, fiber)`
- *   关闭宿主自动默认页。旧 stub 还按 installSection 模拟，导致本文件长期
- *   红着——且因为当时没被 npm test 收进脚本，腐烂无人发现（已一并收编）。
- * - 配置值不再经 settings section 读回：apply 直接收到 config 对象，可热编辑
+ * 0.4 契约：
+ * - 插件经 `ctx.inject(['settings'])` 调 `settings.configure({auto:false}, ownerFiber)`
+ *   关闭宿主自动默认页；owner 用于展示策略归属。
+ * - 配置值不经 settings section 读回：apply 直接收到 config 对象，可热编辑
  *   字段是 volatile 活引用 `{get()}`。故注入内容一律由 apply 第二参给出。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-/** 0.1.7 真实语义的设置桩：只有 configure(presentation, owner)。 */
+/** 0.4 设置桩：configure(presentation, owner)。 */
 function makeSettingsStub(seen) {
   return {
     configure(presentation, owner) {
       seen.configure += 1
       seen.autoPolicy = presentation && presentation.auto
+      seen.owner = owner
       return () => {}
     }
   }
@@ -32,7 +31,7 @@ function makeSettingsStub(seen) {
 
 /** 最小 ctx 桩：真入口 apply 能跑起来并挂上监听。 */
 function makeCtx() {
-  const seen = { listeners: new Map(), agentListeners: new Map(), configure: 0, autoPolicy: undefined, injects: [] }
+  const seen = { listeners: new Map(), agentListeners: new Map(), configure: 0, autoPolicy: undefined, owner: undefined, injects: [] }
   const ctx = {
     logger: { debug: () => {}, info: () => {}, warn: () => {} },
     fiber: { id: 'test-fiber' },
@@ -60,7 +59,7 @@ function attachAgent(ctx, seen, id) {
   return seen.agentListeners.get('agent/pre-step')
 }
 
-/** 用 volatile 活引用包一层（0.1.7 热编辑字段的真实形状）。 */
+/** 用 volatile 活引用包一层（0.4 热编辑字段的真实形状）。 */
 const volatileOf = (v) => ({ get: () => v })
 
 const enterDecision = async () => ({ kind: 'enter', messages: [{ id: 'm0' }] })
@@ -78,8 +77,9 @@ test('apply 可用最小 stub 上下文驱动（注入钩子注册不炸 + confi
   const { ctx, seen } = makeCtx()
   mod.apply(ctx, { enabled: true, skipTrivial: true })
 
-  assert.equal(seen.configure, 1, 'apply 必须调 settings.configure 一次（0.1.7 展示策略）')
+  assert.equal(seen.configure, 1, 'apply 必须调 settings.configure 一次（0.4 展示策略）')
   assert.equal(seen.autoPolicy, false, '必须注册 {auto:false}（关闭宿主自动默认页）')
+  assert.equal(seen.owner, ctx.fiber, 'configure 的 owner 必须是插件 fiber')
   assert.deepEqual(seen.injects, [['settings']], 'apply 内必须等待式注入 settings 服务')
 
   const preStep = attachAgent(ctx, seen, 'session-1')
@@ -118,7 +118,7 @@ test('pre-step 端到端注入：freshUser 轮追加一条 notice；工具步/�
 test('postCompaction 端到端：代际推进→注入一次→同代不重复→新代再注入→dispose 清零', async () => {
   const mod = await import('../src/index.js')
   const { ctx, seen } = makeCtx()
-  // 0.1.7：可热编辑字段是 volatile 活引用——同时验证 apply 侧解引用
+  // 0.4：可热编辑字段是 volatile 活引用——同时验证 apply 侧解引用
   mod.apply(ctx, {
     enabled: volatileOf(true),
     skipTrivial: volatileOf(true),
@@ -206,4 +206,23 @@ test('插件重入不叠加 pre-step 监听（旧 fiber 注销摘掉旧监听）
   for (const h of [...handlers].reverse()) { const inner = next; next = () => h(userTurn('帮我改代码'), inner) }
   const out = await next()
   assert.equal(out.messages.length, 2, '一轮只注入一份通知')
+})
+
+test('pre-step 保留 0.4 waterfall 决策的其他字段（只追加 messages）', async () => {
+  const mod = await import('../src/index.js')
+  const { ctx, seen } = makeCtx()
+  mod.apply(ctx, { enabled: true, skipTrivial: true, prompts: [{ id: 'a', title: '提醒A', text: '正文A', enabled: true }] })
+  const preStep = attachAgent(ctx, seen, 'session-extra')
+  const out = await preStep(userTurn('帮我分析这个问题'), async () => ({
+    kind: 'enter',
+    messages: [{ id: 'm0' }],
+    assembly: { id: 'asm-1' },
+    selection: { provider: 'deepseek', model: 'x' },
+    toolStep: 3
+  }))
+  assert.equal(out.kind, 'enter')
+  assert.equal(out.messages.length, 2, '原消息 + 注入提醒')
+  assert.deepEqual(out.assembly, { id: 'asm-1' }, 'assembly 字段必须保留')
+  assert.deepEqual(out.selection, { provider: 'deepseek', model: 'x' }, 'selection 字段必须保留')
+  assert.equal(out.toolStep, 3, 'toolStep 字段必须保留')
 })

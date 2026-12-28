@@ -89,7 +89,7 @@ function genId() {
 
 /** 本插件在会话日志 source.kind 上的生产者身份（V4 契约）。
  *
- * 0.1.7 会话格式升级到 V4 后，`kind` 必须是「生产者自有的 kind」：
+ * 会话格式为 V4（0.4 仍派发同一准入校验），`kind` 必须是「生产者自有的 kind」：
  * dsh-session-format-v3-to-v4 的 source admission（lib/index.js:126，
  * 打包副本见 dsh-session-persistence-jsonl worker.cjs:10721）直接
  * `throw new SessionFormatError("format v4 message requires a producer-owned
@@ -131,7 +131,7 @@ export function freshUserOf(payload) {
   )
 }
 
-/** 判断本轮是否需要注入提醒（everyTurn 语义，保留兼容）：有 freshUser 才注入；skipTrivial 时琐碎输入跳过。 */
+/** 判断本轮是否需要注入提醒（everyTurn 语义）：有 freshUser 才注入；skipTrivial 时琐碎输入跳过。 */
 export function shouldInject(payload, skipTrivial) {
   const freshUser = freshUserOf(payload)
   if (!freshUser) return false

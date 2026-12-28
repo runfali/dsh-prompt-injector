@@ -14,14 +14,12 @@
  *                   推进后的下一 freshUser 轮注入一次，同代不重复）。默认列表为
  *                   空（2026-08-29 开源决策）：只留机制不预设内容，用户自填自选。
  *
- * 0.1.7-rc.1 契约复核（逐包源码比对，本仓库 0.1.7 适配轮）：
- * - dsh-settings 的 installSection()/settingsNamespace() 通道已移除。0.1.7 的
- *   settings.describe() 直接枚举「active 且带 volatile 字段的 Config」的入口，
+ * 0.4.0-rc.1 契约复核（逐包源码比对，本仓库 0.4 适配轮）：
+ * - dsh-settings 的 settings.describe() 枚举「active 且带 volatile 字段的 Config」入口，
  *   ns = cordis 行 id（本插件即 'prompt-injector'）——Config 声明即命名空间。
  * - 可热编辑的字段必须 .volatile()：volatile-only 变更经宿主 configEditor.edit 原地
- *   写入运行中 fiber 的引用（不重启），apply 收到的对应字段是 {get()} 引用。
- * - spec() 统一经 readField() 解引用：volatile 引用 .get()，普通值原样透传，
- *   两种宿主形状都兼容。
+ *   写入运行中 fiber 的引用（不重启），apply 收到的对应字段是 {get()} 活引用。
+ * - spec() 统一经 readField() 解引用：volatile 引用调用 .get()，普通值原样透传。
  *
  * 压缩代际来源：session/event 的 compaction/summary 事件（C0 实证载荷，零 LLM）。
  *
@@ -31,9 +29,8 @@
 import z from '@deepseek-ai/schemastery'
 import { DEFAULT_PROMPTS, normPrompts, freshUserOf, selectPrompts, makePromptMessage } from './logic.js'
 
-/** 读取配置字段：0.1.7 起 volatile 字段经 apply 收到的是 {get()} 活引用
- * （cosmokit createVolatile 协议：对象含 write symbol），普通字段是裸值。
- * 统一在此解引用，新旧宿主形状都兼容。 */
+/** 读取配置字段：0.4 的 volatile 字段经 apply 收到的是 {get()} 活引用
+ * （cosmokit createVolatile 协议），普通字段是裸值。 */
 function readField(value) {
   if (value !== null && typeof value === 'object' && typeof value.get === 'function' && !Array.isArray(value)) {
     return value.get()
@@ -42,8 +39,7 @@ function readField(value) {
 }
 
 /** Settings 命名空间（浏览器卡片与 host 共用同一字符串）。
- * dsh 0.1.2-alpha 起 settingsNamespace() brand 辅助已从 dsh-settings 移除；
- * 命名空间改为在 settings.register/installSection 处校验（小写连字符标识符）。 */
+ * 0.4 由 dsh-settings 按 Config 入口的 cordis 行 id 校验（小写连字符标识符）。 */
 export const PROMPT_INJECTOR_NAMESPACE = 'prompt-injector'
 
 const PromptSchema = z.object({
@@ -56,7 +52,7 @@ const PromptSchema = z.object({
   trigger: z.string().default('everyTurn')
 })
 
-// 0.1.7 起：Config 必须从模块导出（cordis runtime.Config）——dsh-settings 的
+// 0.4：Config 必须从模块导出（cordis runtime.Config）——dsh-settings 的
 // describe() 按「entry 有 volatileForm(schema)」枚举命名空间，未导出 = 宿主看不到
 // 本命名空间 = client 半 whileServed 永不注册（插件页无配置入口）。
 // volatile 字段才能在插件页设置卡热编辑（configEditor.edit 原地提交到活引用，不重启 fiber）；
@@ -72,7 +68,7 @@ export const Config = z.object({
 export const inject = ['agents']
 
 export function apply(ctx, config = {}) {
-  // 0.1.7 起：不再有 installSection。Config 声明即设置命名空间（ns = 行 id
+  // 0.4：Config 声明即设置命名空间（ns = 行 id
   // 'prompt-injector'），volatile 字段的活引用由宿主经 configEditor.edit →
   // 原地更新，插件侧每轮 .get() 现读即可，无需订阅。
   // 注册 {auto:false} 展示策略：关闭宿主按 schema 自动生成的默认页，
@@ -93,8 +89,8 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  // C2（memorax 吸收 2026-08-29）：压缩代际计数。载荷实形经 rc.2 源码 + 真机持久日志
-  // 双重实证（C0）：event = {type:'compaction/summary', seq, time, data:{compactionId,
+  // C2（memorax 吸收 2026-08-29）：压缩代际计数。0.4 由 dsh-compaction-basic 仍以
+  // session.append('compaction/summary', ...) 提交：event = {type, seq, time, data:{compactionId,
   // shadowedSeqs, shadowedRange, shadowedTokenCount, provider, model, ...}}，字段嵌在
   // data 层（D5 教训）。只数 summary（已提交的压缩）；start/end 不数（end 可带 error 无 summary）。
   const MAP_CAP = 256
@@ -170,7 +166,8 @@ export function apply(ctx, config = {}) {
           appliedGen.set(sessionId + '\u0000' + pid, compactionGen.get(sessionId) || 0)
           capMap(appliedGen)
         }
-        return { kind: 'enter', messages: [...decision.messages, ...reminders] }
+        // 0.4 的 waterfall 决策对象容许携带其他字段；只替换 messages，其余原样保留。
+        return { ...decision, kind: 'enter', messages: [...decision.messages, ...reminders] }
       } catch (error) {
         ctx.logger.debug('[dsh-prompt-injector] injection failed: ' + String((error && error.message) || error))
         return decision
